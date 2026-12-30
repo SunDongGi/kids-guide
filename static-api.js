@@ -14,6 +14,7 @@
       try { localStorage.setItem(KEY, JSON.stringify(JSON.parse(options.body).records)); } catch { return reply({ error: '이 브라우저에는 저장할 수 없어요.' }, 500); }
       return reply({ version: 'local' });
     }
+    if (url === '/api/events') return reply({ events: (await (await real('data.json')).json()).events });
     return reply({ error: '보기 버전에서는 지원하지 않아요.' }, 404);
   };
 })();

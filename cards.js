@@ -54,7 +54,7 @@ export function videoUrls({ kind, id }) {
 // 사는 지역은 받지 않는다. 아이 이름은 직접 적었더라도 뺀다.
 export const VIDEO_SUFFIX = { play: '유아 놀이', food: '유아식', snack: '아기 간식' };
 export function videoQuery(type, parts) {
-  const words = parts.filter(Boolean).join(' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  const words = parts.filter(Boolean).join(' ').replaceAll('유나', ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
   return `${words} ${VIDEO_SUFFIX[type]}`.trim();
 }
 
@@ -65,14 +65,14 @@ export function distanceKm(a, b) {
 }
 export const BIRTH_YEAR = 2023;
 // 키즈카페 안내의 연령은 연나이(올해 - 태어난 해) 기준이다.
-export const kidAge = (today) => Number(today.slice(0, 4)) - BIRTH_YEAR;
+export const yunaAge = (today) => Number(today.slice(0, 4)) - BIRTH_YEAR;
 // true: 대상, false: 대상 아님, null: 확인 못 함
 export function ageFits(place, today) {
   const range = String(place.age || '').match(/^(\d+)세 ~ (\d+)세$/);
   const min = range ? Number(range[1]) : place.ageMin;
   const max = range ? Number(range[2]) : place.ageMax;
   if (min === undefined && max === undefined) return null;
-  const age = kidAge(today);
+  const age = yunaAge(today);
   return age >= (min ?? 0) && age <= (max ?? Infinity);
 }
 // 한시 무료는 기간 안에서만 무료로 본다. 확인 못 한 요금(null)은 무료가 아니다.
@@ -160,6 +160,10 @@ export function recommendable(cards, records, category) {
   return filterCards(cards, records, { category })
     .filter((c) => !(hasAllergy(records.settings) && unconfirmed(c)));
 }
+
+// 나이를 적지 않은 카드는 3~4세, 'all'은 모든 나이에 보인다.
+export const BASE_AGE = '3~4세';
+export const forAge = (cards, age) => cards.filter((c) => c.age === 'all' || (c.age || BASE_AGE) === age);
 
 // 겨울(12~2월)에만 겨울 카드를 고른다. 숨긴 카드와 알레르기 카드는 빠진다.
 export function seasonal(cards, records, month = new Date().getMonth() + 1) {

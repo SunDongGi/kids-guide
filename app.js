@@ -1,10 +1,12 @@
 import { ALLERGENS, GROUPS, SOURCE, label, isFood, unconfirmed, hasAllergy } from './allergens.js';
-import { CATEGORIES, TABS, PLACES, AREAS, areaCounts, distanceKm, filterOutings, goneOutings, searchUrls, parseVideo, videoUrls, videoQuery, VIDEO_SUFFIX, childFee, ageFits, kidAge, instFields, mergeCards, filterCards, recommendable, seasonal, pickOfWeek, safeUrl } from './cards.js';
+import { CATEGORIES, TABS, PLACES, AREAS, areaCounts, distanceKm, filterOutings, goneOutings, searchUrls, parseVideo, videoUrls, videoQuery, VIDEO_SUFFIX, childFee, ageFits, yunaAge, instFields, mergeCards, filterCards, recommendable, forAge, seasonal, pickOfWeek, safeUrl } from './cards.js';
 
 const $ = (s) => document.querySelector(s);
 const TAB_LIST = [['home', '홈'], ['play', '놀이'], ['outing', '갈 곳'], ['food', '먹거리'], ['tips', '육아 정보']];
 const AGES = ['0~2세', '3~4세', '5~7세', '8~10세', '11~12세'];
 const MY_AGE = '3~4세';
+const READY_AGES = ['0~2세', MY_AGE];
+let age = MY_AGE;
 const REACTIONS = [['', '아이 반응'], ['good', '좋아함'], ['soso', '보통'], ['bad', '싫어함']];
 
 let base, records, version, broken, outings, outingsError, images, thumbs;
@@ -176,7 +178,7 @@ const tint = (id) => [...id].reduce((n, c) => n + c.charCodeAt(0), 0) % TINTS;
 
 // 사진이 없는 장소와 카드는 직접 그린 그림을 쓴다.
 // 기본 놀이·먹거리 카드는 직접 그린 그림이 있다(scripts/draw-cards.mjs).
-const drawn = (item) => [...TABS.play, ...TABS.food].includes(item.category) && !item.id.startsWith('my-');
+const drawn = (item) => [...TABS.play, ...TABS.food, ...TABS.tips].includes(item.category) && !item.id.startsWith('my-');
 const scene = (kind, id) => `scenes/${kind}-${tint(id) % 3}.svg`;
 const EVENT_HOST = 'https://culture.seoul.go.kr/';
 const thumbUrl = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
@@ -242,7 +244,7 @@ function cardPin(card) {
       unconfirmed(card) && badge('알레르기 확인 안 됨', 'danger'),
       badge(CATEGORIES[card.category]),
       card.place && !TABS.inst.includes(card.category) && badge(PLACES[card.place]),
-      card.minutes ? badge(`${card.minutes}분`) : null,
+      card.months && badge(card.months), card.minutes ? badge(`${card.minutes}분`) : null,
       records.notes[card.id]?.tried && badge(isTip(card) ? '확인함' : '해봤어요', 'done')));
 }
 const pins = (list) => h('div', { className: 'pins' }, list);
@@ -250,7 +252,7 @@ const pins = (list) => h('div', { className: 'pins' }, list);
 function notePart(item, triedText) {
   const note = records.notes[item.id] || {};
   return {
-    memo: [h('h4', {}, '메모'), h('textarea', { placeholder: TABS.tips.includes(item.category) ? '확인한 날짜나 할 일을 적어 두세요' : '아이 반응을 적어 두세요', value: note.memo || '', onchange: (e) => setNote(item.id, { memo: e.target.value }) })],
+    memo: [h('h4', {}, '메모'), h('textarea', { placeholder: TABS.tips.includes(item.category) ? '확인한 날짜나 할 일을 적어 두세요' : '유나 반응을 적어 두세요', value: note.memo || '', onchange: (e) => setNote(item.id, { memo: e.target.value }) })],
     actions: [
       h('button', { type: 'button', className: note.tried ? 'primary' : 'plain', 'aria-pressed': String(!!note.tried), onclick: () => change((r) => { r.notes[item.id] = { ...r.notes[item.id], tried: !note.tried }; }) }, note.tried ? `✓ ${triedText}` : triedText),
       select(REACTIONS, note.reaction || '', (v) => setNote(item.id, { reaction: v }), '아이 반응'),
@@ -270,7 +272,7 @@ function cardDetail(card) {
   return [
     h('h3', {}, card.title),
     card.desc && h('p', {}, card.desc),
-    h('div', { className: 'tags' }, badge(CATEGORIES[card.category]), card.areas?.map((a) => badge(AREAS[a])), card.place && !TABS.inst.includes(card.category) && badge(PLACES[card.place]), card.minutes ? badge(`${card.minutes}분`) : null),
+    h('div', { className: 'tags' }, badge(CATEGORIES[card.category]), card.areas?.map((a) => badge(AREAS[a])), card.place && !TABS.inst.includes(card.category) && badge(PLACES[card.place]), card.months && badge(card.months), card.minutes ? badge(`${card.minutes}분`) : null),
     card.choking && h('p', { className: 'choking' }, `질식 주의: ${card.choking}`),
     card.caution && h('p', { className: 'choking' }, `주의: ${card.caution}`),
     card.materials && section('준비물', h('p', {}, card.materials)),
@@ -333,7 +335,7 @@ function openEditor(card, category) {
     if (isFood({ category: cat })) Object.assign(out, { allergens: [...codes], allergenChecked: checked.checked });
     dialog.close();
     change((r) => {
-      if (!card) r.customCards.push({ id: `my-${crypto.randomUUID()}`, category: cat, ...out });
+      if (!card) r.customCards.push({ id: `my-${crypto.randomUUID()}`, category: cat, age, ...out });
       else if (card.custom) r.customCards = r.customCards.map((c) => (c.id === card.id ? { ...c, ...out } : c));
       else r.overrides[card.id] = { ...r.overrides[card.id], ...out };
     });
@@ -395,7 +397,7 @@ function placeDetail(p) {
     h('h3', {}, p.name),
     p.missing && h('p', { className: 'choking' }, '운영 확인 필요: 최근 자료에서 빠졌어요.'),
     h('div', { className: 'tags' }, badge(placeKind(p)), badge(p.indoor === 'in' ? '실내' : p.indoor === 'out' ? '실외' : '실내·외 확인 필요'),
-      fit === true ? badge('아이 이용 가능', 'done') : fit === false ? badge('연령 대상 아님', 'danger') : badge('연령 확인 필요')),
+      fit === true ? badge('유나 이용 가능', 'done') : fit === false ? badge('연령 대상 아님', 'danger') : badge('연령 확인 필요')),
     h('p', {}, p.address),
     h('p', {}, `이용연령: ${p.age || '확인 필요'}`),
     h('p', {}, `아이 ${fee(childFee(p, today))}, 보호자 ${free ? '확인 필요' : fee(p.guardianFee)}`),
@@ -541,7 +543,7 @@ function eventDetail(e) {
 }
 
 // 갈 곳 맨 위: 무엇을 볼지 고른다.
-const OUTING_TABS = [['', '전체'], ['kidscafe', '키즈카페'], ['forest', '수목원·공원'], ['museum', '박물관·과학관']];
+const OUTING_TABS = [['', '전체'], ['kidscafe', '키즈카페'], ['careroom', '공동육아방'], ['forest', '수목원·공원'], ['museum', '박물관·과학관'], ['mine', '내가 담은 곳'], ['events', '전시·행사']];
 function outingsView() {
   const set = (patch) => { filter = { ...filter, ...patch }; shownCount = 20; render(); };
   const tabs = chips(OUTING_TABS.map(([c, t]) => chip(t, (filter.category || '') === c, () => set({ category: c }))));
@@ -558,7 +560,7 @@ function placesSection() {
   const gone = goneOutings(outings, records, from);
   return [
     outingsError && h('p', { className: 'choking' }, '장소 자료 파일(data/outings.json)을 읽을 수 없어요. node scripts/import-outings.mjs를 다시 실행하세요.'),
-    chips(toggle('age', `아이 나이 (${kidAge(todayText())}세)`), toggle('free', '아이 무료'), toggle('indoor', '실내'), toggle('reservation', '예약 필요'), toggle('saved', '저장한 곳'), toggle('hidden', `숨긴 곳 ${records.hiddenPlaces.length}`)),
+    chips(toggle('age', `유나 나이 (${yunaAge(todayText())}세)`), toggle('free', '아이 무료'), toggle('indoor', '실내'), toggle('reservation', '예약 필요'), toggle('saved', '저장한 곳'), toggle('hidden', `숨긴 곳 ${records.hiddenPlaces.length}`)),
     locationPicker(),
     from ? h('p', { className: 'meta' }, `가까운 순 ${list.length}곳 (직선거리)`)
       : h('p', { className: 'warn' }, '기준 위치가 없어 이름순이에요. 위에서 위치를 정해 주세요.'),
@@ -603,8 +605,8 @@ function home(cards) {
     winter.length > 0 && [h('h2', {}, '겨울에 하기 좋은 놀이'), pins(winter.slice(0, 5).map(cardPin))],
     info.length > 0 && [h('h2', {}, '확인해 둘 육아 정보'), pins(info.map(cardPin))],
     from && near.length > 0 && [h('h2', {}, '가까운 곳'), pins(near.slice(0, 5).map(outingPin))],
-    h('h2', {}, '지금 챙길 일'),
-    base.checklist.map((item) => h('div', { className: 'todo' },
+    age === MY_AGE && h('h2', {}, '지금 챙길 일'),
+    age === MY_AGE && base.checklist.map((item) => h('div', { className: 'todo' },
       check(item.title, !!records.checklist[item.id], (v) => change((r) => { r.checklist[item.id] = v; })),
       h('p', { className: 'meta' }, item.guide))),
   ];
@@ -858,17 +860,17 @@ function goTo(id, category = '') {
 }
 
 function drawer() {
-  const item = (text, id) => h('button', { type: 'button', onclick: () => goTo(id) }, text);
+  const item = (text, id, group) => h('button', { type: 'button', onclick: () => { if (group) age = group; goTo(id); } }, text);
   return [
-    AGES.map((age) => h('details', { open: age === MY_AGE },
-      h('summary', {}, age, age === MY_AGE && h('small', {}, '우리 아이')),
-      age === MY_AGE ? TAB_LIST.slice(1).map(([id, text]) => item(text, id)) : h('p', {}, '준비 중이에요'))),
+    AGES.map((group) => h('details', { open: group === MY_AGE },
+      h('summary', {}, group, group === MY_AGE && h('small', {}, '유나')),
+      READY_AGES.includes(group) ? TAB_LIST.slice(1).map(([id, text]) => item(text, id, group)) : h('p', {}, '준비 중이에요'))),
     h('div', { className: 'drawer-foot' }, item('설정', 'settings')),
   ];
 }
 
 function render() {
-  const cards = mergeCards(base.cards, records);
+  const cards = forAge(mergeCards(base.cards, records), age);
   $('#tabs').replaceChildren(...TAB_LIST.map(([id, text]) => h('button', { type: 'button', className: view === id ? 'on' : '', 'aria-current': view === id ? 'page' : 'false', onclick: () => goTo(id) }, text)));
   let body;
   if (query) body = searchView(cards);
@@ -882,6 +884,7 @@ function render() {
     ...[
       broken && h('p', { className: 'choking' }, 'records.json을 읽을 수 없어요. 원본은 그대로 두었고 저장은 막았어요. README의 복원 방법을 확인하세요.'),
       hasAllergy(records.settings) && ['home', 'food'].includes(view) && h('p', { className: 'warn' }, '설정한 알레르기가 든 카드는 숨겼어요.'),
+      age !== MY_AGE && !query && ['home', 'play', 'food', 'tips'].includes(view) && h('p', { className: 'meta' }, `${age} 내용을 보고 있어요. `, h('button', { type: 'button', className: 'plain', onclick: () => { age = MY_AGE; goTo(view); } }, `${MY_AGE}로 돌아가기`)),
       body,
     ].flat(3).filter(Boolean));
   if (sheet && $('#sheet').open) renderSheet();
