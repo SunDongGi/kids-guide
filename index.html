@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.instagram.com">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>아이 가이드</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap">
+<div class="bar"><button type="button" class="icon" id="open-menu" aria-label="메뉴 열기">☰</button><button type="button" class="logo" id="home">아이 가이드</button><input type="search" id="q" placeholder="놀이, 음식, 가까운 곳 검색" aria-label="검색"></div>
+<nav class="tabs" id="tabs" aria-label="분류"></nav>
+</div></header>
+<div class="shade" id="shade"></div>
+<aside class="drawer" id="drawer" aria-label="나이별 메뉴"></aside>
+<p class="status toast" id="status" role="status"></p>
+<main class="wrap" id="main">불러오는 중…</main>
+<dialog id="sheet"></dialog>
+<dialog id="editor"></dialog>
+<script src="static-api.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
